@@ -2333,13 +2333,13 @@ class MilvusVectorDBStorage(BaseVectorStorage):
         # Build search params from index config
         search_params_base = self.index_config.build_search_params()
 
-        # Merge with metric type and radius threshold
+        # Do not pass the threshold as Milvus `radius`: on some Milvus index /
+        # execution backends this switches the request to range search, which
+        # can fail with "RangeSearch not implemented". Keep Milvus on normal
+        # top-k search and apply the threshold consistently in LightRAG.
         search_params = {
             "metric_type": self.index_config.metric_type,
-            "params": {
-                **search_params_base.get("params", {}),
-                "radius": self.cosine_better_than_threshold,
-            },
+            "params": search_params_base.get("params", {}),
         }
 
         results = self._client.search(
@@ -2349,6 +2349,21 @@ class MilvusVectorDBStorage(BaseVectorStorage):
             output_fields=output_fields,
             search_params=search_params,
         )
+
+        metric_type = str(self.index_config.metric_type).upper()
+        if metric_type == "L2":
+            filtered_results = [
+                dp
+                for dp in results[0]
+                if dp["distance"] <= self.cosine_better_than_threshold
+            ]
+        else:
+            filtered_results = [
+                dp
+                for dp in results[0]
+                if dp["distance"] >= self.cosine_better_than_threshold
+            ]
+
         return [
             {
                 **dp["entity"],
@@ -2356,7 +2371,7 @@ class MilvusVectorDBStorage(BaseVectorStorage):
                 "distance": dp["distance"],
                 "created_at": dp.get("created_at"),
             }
-            for dp in results[0]
+            for dp in filtered_results
         ]
 
     @staticmethod
