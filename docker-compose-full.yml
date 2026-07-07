@@ -224,8 +224,6 @@ services:
     container_name: LightRAG-mineru-api
     image: ${MINERU_IMAGE:-mineru:latest}
     pull_policy: ${MINERU_PULL_POLICY:-never}
-    profiles:
-      - mineru
     entrypoint: mineru-api
     command: >
       --host 0.0.0.0
